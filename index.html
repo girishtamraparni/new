@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trellix SC Dashboard</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=10" />
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════
+     HEADER  (always visible)
+════════════════════════════════════════════════════════ -->
+<header class="header">
+  <div class="header-top">
+    <div class="header-left">
+      <img src="/static/img/trellix-logo-dark.svg" alt="Trellix"
+           class="trellix-logo" id="header-logo" onclick="showHome()" style="cursor:pointer" />
+      <nav class="breadcrumb" id="breadcrumb"></nav>
+    </div>
+    <div class="header-actions">
+      <span class="last-refresh" id="last-refresh"></span>
+      <button class="icon-btn" id="refresh-btn" onclick="fetchVersions()" title="Refresh" style="display:none">&#8635;</button>
+      <button class="icon-btn" onclick="toggleDarkMode()" title="Toggle theme" id="theme-btn">&#9788;</button>
+      <button class="btn btn-primary" id="add-btn" onclick="openModal('add')" style="display:none">+ Add SC Version</button>
+    </div>
+  </div>
+</header>
+
+
+<!-- ══════════════════════════════════════════════════════
+     VIEW: HOME  — product selection
+════════════════════════════════════════════════════════ -->
+<div id="view-home" class="app-view active">
+
+  <div class="home-hero">
+    <img src="/static/img/trellix-logo-dark.svg" alt="Trellix"
+         class="home-logo" id="welcome-logo" />
+    <h1 class="home-title">Welcome to Trellix SC Dashboard</h1>
+    <p  class="home-sub">Build &amp; Release Team &nbsp;·&nbsp; Internal Release Tracking Platform</p>
+  </div>
+
+  <div class="product-grid">
+
+    <!-- HX -->
+    <div class="product-card" onclick="openProduct('HX')">
+      <div class="product-card-top">
+        <div class="product-badge-lg badge-hx">HX</div>
+        <div class="product-card-info">
+          <div class="product-card-name">FireEye HX</div>
+          <div class="product-card-desc">Security Content Management</div>
+        </div>
+      </div>
+      <ul class="product-card-features">
+        <li><span class="feat-dot"></span>HX Content Catalog</li>
+        <li><span class="feat-dot"></span>HX Release Status</li>
+        <li><span class="feat-dot"></span>HX Release Process Schedule</li>
+      </ul>
+      <div class="product-card-footer">
+        <span class="product-card-cta">Open Dashboard <span class="cta-arrow">→</span></span>
+      </div>
+    </div>
+
+    <!-- NX / EX -->
+    <div class="product-card" onclick="openProduct('NX')">
+      <div class="product-card-top">
+        <div class="product-badge-lg badge-nx">NX / EX</div>
+        <div class="product-card-info">
+          <div class="product-card-name">Network Security</div>
+          <div class="product-card-desc">NX &amp; EX Content Management</div>
+        </div>
+      </div>
+      <ul class="product-card-features">
+        <li><span class="feat-dot"></span>NX/EX Content Catalog</li>
+        <li><span class="feat-dot"></span>NX/EX Release Status</li>
+        <li><span class="feat-dot"></span>NX/EX Release Process Schedule</li>
+      </ul>
+      <div class="product-card-footer">
+        <span class="product-card-cta">Open Dashboard <span class="cta-arrow">→</span></span>
+      </div>
+    </div>
+
+    <!-- NDR -->
+    <div class="product-card" onclick="openProduct('NDR')">
+      <div class="product-card-top">
+        <div class="product-badge-lg badge-ndr">NDR</div>
+        <div class="product-card-info">
+          <div class="product-card-name">Network Detection</div>
+          <div class="product-card-desc">Network Detection &amp; Response</div>
+        </div>
+      </div>
+      <ul class="product-card-features">
+        <li><span class="feat-dot"></span>NDR Content Catalog</li>
+        <li><span class="feat-dot"></span>NDR Release Status</li>
+        <li><span class="feat-dot"></span>NDR Release Process Schedule</li>
+      </ul>
+      <div class="product-card-footer">
+        <span class="product-card-cta">Open Dashboard <span class="cta-arrow">→</span></span>
+      </div>
+    </div>
+
+  </div>
+</div><!-- /view-home -->
+
+
+<!-- ══════════════════════════════════════════════════════
+     VIEW: PRODUCT DASHBOARD  (shared, JS fills content)
+════════════════════════════════════════════════════════ -->
+<div id="view-product" class="app-view">
+
+  <!-- Sub-navigation tabs -->
+  <div class="product-subnav">
+    <button class="subnav-btn active" data-tab="content"  onclick="showProductTab('content')">
+      <span class="subnav-icon">&#128230;</span>
+      <span id="tab-label-content">Content Catalog</span>
+    </button>
+    <button class="subnav-btn" data-tab="status"   onclick="showProductTab('status')">
+      <span class="subnav-icon">&#128202;</span>
+      <span id="tab-label-status">Release Status</span>
+    </button>
+    <button class="subnav-btn" data-tab="schedule" onclick="showProductTab('schedule')">
+      <span class="subnav-icon">&#128197;</span>
+      <span id="tab-label-schedule">Release Process Schedule</span>
+    </button>
+  </div>
+
+  <!-- ── Tab: Content Catalog ── -->
+  <div class="product-tab active" id="tab-content">
+    <div class="tab-scroll-area">
+      <div id="content-catalog-container"></div>
+    </div>
+  </div>
+
+  <!-- ── Tab: Release Status ── -->
+  <div class="product-tab" id="tab-status">
+    <div class="layout">
+
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-section">
+          <div class="sidebar-title">Search</div>
+          <input class="sidebar-search" id="search-input" type="text"
+                 placeholder="Version, JIRA, author…" />
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-title">Status Filter</div>
+          <button class="sidebar-filter active" data-filter="ALL" onclick="setFilter(this)">
+            <span class="filter-dot" style="background:#94a3b8"></span>
+            All Versions
+            <span class="filter-count" id="count-ALL">0</span>
+          </button>
+          <button class="sidebar-filter" data-filter="CREATED" onclick="setFilter(this)">
+            <span class="filter-dot" style="background:#6366f1"></span>
+            Created
+            <span class="filter-count" id="count-CREATED">0</span>
+          </button>
+          <button class="sidebar-filter" data-filter="QA_INITIAL_TESTING" onclick="setFilter(this)">
+            <span class="filter-dot" style="background:#f59e0b"></span>
+            QA Testing
+            <span class="filter-count" id="count-QA_INITIAL_TESTING">0</span>
+          </button>
+          <button class="sidebar-filter" data-filter="DEV_COMMITTED" onclick="setFilter(this)">
+            <span class="filter-dot" style="background:#3b82f6"></span>
+            Dev Branch
+            <span class="filter-count" id="count-DEV_COMMITTED">0</span>
+          </button>
+          <button class="sidebar-filter" data-filter="QA_BRANCH" onclick="setFilter(this)">
+            <span class="filter-dot" style="background:#8b5cf6"></span>
+            QA Branch
+            <span class="filter-count" id="count-QA_BRANCH">0</span>
+          </button>
+          <button class="sidebar-filter" data-filter="PRODUCTION_RELEASED" onclick="setFilter(this)">
+            <span class="filter-dot" style="background:#10b981"></span>
+            Production
+            <span class="filter-count" id="count-PRODUCTION_RELEASED">0</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main content -->
+      <main class="main">
+        <!-- Toolbar -->
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <button class="sidebar-toggle" onclick="toggleSidebar()" title="Toggle sidebar">&#9776;</button>
+            <div>
+              <div id="product-label"    style="font-size:14px;font-weight:700;color:var(--text-primary)">HX Dashboard</div>
+              <div id="product-subtitle" style="font-size:11px;color:var(--text-muted);margin-top:1px">SC Version Tracking</div>
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <div class="view-toggle">
+              <button class="view-btn active" id="card-view-btn"  onclick="setView('card')"  title="Card view">&#9635; Cards</button>
+              <button class="view-btn"        id="table-view-btn" onclick="setView('table')" title="Table view">&#9776; Table</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats">
+          <div class="stat-card">
+            <div class="stat-value" id="stat-total"      style="color:var(--accent-light)">0</div>
+            <div class="stat-label">Total</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="stat-inprogress" style="color:#f59e0b">0</div>
+            <div class="stat-label">In Progress</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="stat-released"   style="color:#10b981">0</div>
+            <div class="stat-label">Released</div>
+          </div>
+        </div>
+
+        <!-- Distribution bar -->
+        <div class="dist-bar" id="dist-bar"></div>
+
+        <!-- Card view -->
+        <div class="card-view" id="card-view">
+          <div id="cards-container">
+            <div class="state-box">Select a product to view SC versions.</div>
+          </div>
+        </div>
+
+        <!-- Table view -->
+        <div class="table-view" id="table-view">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width:40px"><input type="checkbox" id="select-all-cb" onchange="handleSelectAll(this)" title="Select all" /></th>
+                <th onclick="sortTable('version')">SC Version <span class="sort-arrow">&#8597;</span></th>
+                <th onclick="sortTable('status')">Status <span class="sort-arrow">&#8597;</span></th>
+                <th onclick="sortTable('created_by')">Created By <span class="sort-arrow">&#8597;</span></th>
+                <th>JIRA Ticket</th>
+                <th onclick="sortTable('created_at')">Created <span class="sort-arrow">&#8597;</span></th>
+                <th>Last Update</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div><!-- /tab-status -->
+
+  <!-- ── Tab: Release Process Schedule ── -->
+  <div class="product-tab" id="tab-schedule">
+    <div class="tab-scroll-area">
+      <div class="coming-soon-box" id="schedule-container">
+        <div class="coming-soon-icon">&#128197;</div>
+        <div class="coming-soon-title" id="schedule-title">Release Process Schedule</div>
+        <div class="coming-soon-text">Schedule details coming soon.</div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /view-product -->
+
+
+<!-- ══════════════════════════════════════════════════════
+     TOAST CONTAINER
+════════════════════════════════════════════════════════ -->
+<div class="toast-container" id="toast-container"></div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     MODAL: Add SC Version
+════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-add">
+  <div class="modal">
+    <h3 id="modal-add-title">Add SC Version</h3>
+    <form id="add-form">
+      <input type="hidden" id="form-product" value="HX" />
+      <div class="form-group">
+        <label class="form-label">Product</label>
+        <div id="form-product-display"
+             style="font-size:13px;font-weight:700;padding:6px 0;color:var(--accent-light)">HX</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">SC Version *</label>
+        <input class="form-input" id="form-version" type="text" placeholder="e.g. 111.101" required />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Created By</label>
+        <input class="form-input" id="form-created-by" type="text" placeholder="e.g. basavaraj.mane" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">JIRA Ticket</label>
+        <input class="form-input" id="form-jira" type="text" placeholder="e.g. SCD-14074" />
+      </div>
+      <div class="form-group" id="form-bayon-group">
+        <label class="form-label">Bayon Task ID</label>
+        <input class="form-input" id="form-bayon-id" type="text" placeholder="e.g. xxzx" />
+      </div>
+      <div class="form-error" id="add-error"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" style="flex:1" onclick="closeModal('add')">Cancel</button>
+        <button type="submit" class="btn btn-primary" style="flex:1">Create</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     MODAL: Update Status
+════════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-status">
+  <div class="modal">
+    <h3>Update Status &mdash; SC <span id="status-modal-sc"></span></h3>
+
+    <!-- Step 1: pick status -->
+    <form id="status-form">
+      <input type="hidden" id="status-version" />
+      <input type="hidden" id="status-original" />
+      <div class="form-group">
+        <label class="form-label">New Status</label>
+        <select class="form-input" id="status-select">
+          <option value="CREATED">Created</option>
+          <option value="QA_INITIAL_TESTING">QA Initial Testing</option>
+          <option value="DEV_COMMITTED">Committed to Dev Branch</option>
+          <option value="QA_BRANCH">Packages in QA Branch</option>
+          <option value="PRODUCTION_RELEASED">Released to Production</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Custom Message (optional)</label>
+        <input class="form-input" id="status-message" type="text"
+               placeholder="Leave blank to use default message" />
+      </div>
+      <div class="form-error" id="status-error"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" style="flex:1" onclick="closeModal('status')">Cancel</button>
+        <button type="submit" class="btn btn-primary" style="flex:1">Review &#8594;</button>
+      </div>
+    </form>
+
+    <!-- Step 2: confirm -->
+    <div id="status-confirm-view" style="display:none">
+      <div class="status-confirm-box" id="status-confirm-box"></div>
+      <div class="form-actions" style="margin-top:20px">
+        <button type="button" class="btn btn-ghost" style="flex:1" onclick="statusConfirmBack()">&#8592; Go Back</button>
+        <button type="button" class="btn btn-primary" style="flex:1" onclick="statusConfirmSubmit()">Confirm Update</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     BULK ACTION BAR  (slides up when versions are selected)
+════════════════════════════════════════════════════════ -->
+<div class="bulk-bar" id="bulk-bar">
+  <span class="bulk-count" id="bulk-count">0 versions selected</span>
+  <select class="form-input bulk-status-select" id="bulk-status-select">
+    <option value="">— Set status —</option>
+    <option value="CREATED">Created</option>
+    <option value="QA_INITIAL_TESTING">QA Initial Testing</option>
+    <option value="DEV_COMMITTED">Committed to Dev</option>
+    <option value="QA_BRANCH">In QA Branch</option>
+    <option value="PRODUCTION_RELEASED">Released to Production</option>
+  </select>
+  <button class="btn btn-primary btn-sm" onclick="applyBulkUpdate()">Apply</button>
+  <button class="btn btn-ghost btn-sm" onclick="clearSelection()">&#10005; Clear</button>
+</div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>

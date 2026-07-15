@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 52" role="img" aria-label="Trellix">
+  <!-- Icon mark: stacked angular bars forming the Trellix "T" emblem -->
+  <g>
+    <!-- Top bar (wide) -->
+    <rect x="0" y="0" width="38" height="10" rx="2" fill="#E84520"/>
+    <!-- Middle bar (medium, offset right) -->
+    <rect x="5" y="13" width="28" height="10" rx="2" fill="#E84520" opacity="0.85"/>
+    <!-- Bottom bar (narrow, offset right more) -->
+    <rect x="10" y="26" width="18" height="10" rx="2" fill="#E84520" opacity="0.65"/>
+    <!-- Vertical accent line -->
+    <rect x="0" y="0" width="5" height="36" rx="2" fill="#FF7A50"/>
+  </g>
+  <!-- Wordmark -->
+  <text
+    x="52" y="34"
+    font-family="'Segoe UI', 'Inter', Arial, sans-serif"
+    font-weight="700"
+    font-size="28"
+    letter-spacing="-0.5"
+    fill="#E84520">Trellix</text>
+</svg>
