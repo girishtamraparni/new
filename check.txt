@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+import requests
+import urllib3
+from datetime import datetime, timedelta
+import sys
+import os
+
+urllib3.disable_warnings()
+
+# ==============================
+# CONFIGURATION
+# ==============================
+JIRA_BASE_URL = "https://jirt"
+PROJECT_KEY = "SCD"
+
+# Fetch from Jenkins environment
+JIRA_EMAIL = os.getenv("username")
+JIRA_API_TOKEN = os.getenv("token")
+
+if not JIRA_EMAIL or not JIRA_API_TOKEN:
+    print("ERROR: Missing JIRA credentials. Ensure USER and PASS are set in Jenkins.")
+    sys.exit(1)
+
+# ==============================
+# FETCH ISSUES
+# ==============================
+def fetch_issues(jql):
+    url = f"{JIRA_BASE_URL}/rest/api/3/search/jql"
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    payload = {"jql": jql, "maxResults": 1000, "fields": ["summary","status","assignee"]}
+
+    response = requests.post(
+        url,
+        headers=headers,
+        auth=(JIRA_EMAIL, JIRA_API_TOKEN),
+        json=payload
+    )
+
+    response.raise_for_status()
+    return response.json().get("issues", [])
+
+# ==============================
+# STATUS BADGES
+# ==============================
+def status_color(status_name):
+    return {
+        'Open': '#007bff',
+        'In Progress': '#ffc107',
+        'Resolved': '#28a745',
+        'Done': '#28a745',
+        'Closed': '#28a745',
+        'Blocked': '#dc3545',
+    }.get(status_name, '#6c757d')
+
+def status_icon(status_name):
+    return {
+        'Open': '🟦',
+        'In Progress': '🟨',
+        'Resolved': '✅',
+        'Done': '✅',
+        'Closed': '✅',
+        'Blocked': '⛔',
+    }.get(status_name, '❔')
+
+def status_badge(status_name):
+    color = status_color(status_name)
+    icon = status_icon(status_name)
+    return f'''
+    <span style="
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background-color: {color};
+        color: white;
+        padding: 3px 8px;
+        font-weight: 600;
+        border-radius: 12px;
+        font-size: 13px;
+        font-family: Arial, sans-serif;
+        white-space: nowrap;">
+        <span style="font-size:16px;">{icon}</span> {status_name}
+    </span>
+    '''
+
+# ==============================
+# FORMAT ISSUES HTML
+# ==============================
+def format_issues_html(issues):
+    if not issues:
+        return "<p>No tickets found.</p>"
+    rows = ""
+    for i, issue in enumerate(issues):
+        fields = issue.get("fields", {})
+        key = issue.get("key", "")
+        summary = fields.get("summary", "")
+        status = fields.get("status", {}).get("name", "Unknown")
+        assignee_data = fields.get("assignee")
+        assignee = assignee_data.get("displayName") if assignee_data else "Unassigned"
+        status_html = status_badge(status)
+        bg_color = '#ffffff' if i % 2 == 0 else '#f9f9f9'
+
+        rows += f"""
+        <tr style="background-color:{bg_color}; transition: background-color 0.3s ease;">
+            <td style="padding:12px 15px; border:2px solid #2F5496;">
+                <a href="{JIRA_BASE_URL}/browse/{key}" target="_blank" style="color:#1155CC; font-weight:bold; text-decoration:none;">{key}</a>
+            </td>
+            <td style="padding:12px 15px; border:2px solid #2F5496;">{summary}</td>
+            <td style="padding:12px 15px; border:2px solid #2F5496; text-align:center;">{status_html}</td>
+            <td style="padding:12px 15px; border:2px solid #2F5496;">{assignee}</td>
+        </tr>
+        """
+
+    return f"""
+    <table cellpadding="0" cellspacing="0" style="
+        border-collapse: separate;
+        border-spacing: 0;
+        width: 100%;
+        font-family: Arial, sans-serif;
+        font-size: 14px;
+        border: 2px solid #2F5496;
+        border-radius: 8px;
+        box-shadow: 0 4px 8px rgba(47, 84, 150, 0.2);
+        overflow: hidden;">
+        <thead style="background-color:#2F5496; color:#fff; text-transform: uppercase; letter-spacing: 0.05em;">
+            <tr>
+                <th style="padding:14px 15px; border-right:2px solid #1F3B7A; text-align:left;">Issue Key</th>
+                <th style="padding:14px 15px; border-right:2px solid #1F3B7A; text-align:left;">Summary</th>
+                <th style="padding:14px 15px; border-right:2px solid #1F3B7A; text-align:center;">Status</th>
+                <th style="padding:14px 15px; text-align:left;">Assignee</th>
+            </tr>
+        </thead>
+        <tbody>{rows}</tbody>
+    </table>
+    """
+
+# ==============================
+# MAIN
+# ==============================
+def main():
+    now_utc = datetime.utcnow()
+    time_threshold = now_utc - timedelta(days=1)
+    time_str = time_threshold.strftime("%Y-%m-%d %H:%M")
+
+    jql_created = f'project={PROJECT_KEY} AND created >= "{time_str}" ORDER BY created DESC'
+    jql_updated = f'project={PROJECT_KEY} AND updated >= "{time_str}" ORDER BY updated DESC'
+
+    try:
+        created_issues = fetch_issues(jql_created)
+        updated_issues = fetch_issues(jql_updated)
+    except Exception as e:
+        print("Error fetching issues:", e)
+        sys.exit(1)
+
+    html_msg = f"""
+    <html>
+    <head>
+    <style>
+        body {{ font-family: Arial, sans-serif; font-size:14px; color:#333; background-color:#f8f9fa; padding:20px; }}
+        h2 {{ color:#2F5496; border-bottom:2px solid #2F5496; padding-bottom:5px; }}
+        tr:hover {{ background-color:#d9e6ff !important; }}
+    </style>
+    </head>
+    <body>
+        <h2>Jira SCD Tickets Created in Last 24 Hours: {len(created_issues)}</h2>
+        {format_issues_html(created_issues)}
+        <h2>Jira SCD Tickets Updated in Last 24 Hours: {len(updated_issues)}</h2>
+        {format_issues_html(updated_issues)}
+    </body>
+    </html>
+    """
+
+    with open("jirareport.html", "w", encoding="utf-8") as f:
+        f.write(html_msg)
+
+    print("Report generated: jirareport.html")
+
+if __name__ == "__main__":
+    main()
