@@ -1,0 +1,249 @@
+import os
+import sys
+import urllib3
+import smtplib
+import argparse
+import datetime
+import traceback
+from jira import JIRA
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from jira.exceptions import JIRAError
+
+# ===============================
+# EMAIL SENDER FUNCTION
+# ===============================
+def send_email(fromm, to, subject, message):
+    msg = MIMEMultipart('alternative')
+    msg['Subject'] = subject
+    msg['From'] = fromm
+    msg['To'] = to
+    msg.attach(MIMEText(message, 'html'))
+    s = smtplib.SMTP('smtp-relay.gmail.com', port=587)
+    s.starttls()
+    s.sendmail(fromm, to.split(","), msg.as_string())
+    s.quit()
+
+# ===============================
+# LINK ISSUES FUNCTION
+# ===============================
+def link_issues(jira, base_issue, links, relationship):
+    for link in links:
+        try:
+            tissue = jira.issue(link) if isinstance(link, str) else link
+            globalId = f"https://jirt/rest/api/3/issue/{tissue.id}"
+            data = {
+                "url": f"https://jirt/browse/{tissue}",
+                "title": str(tissue.fields.summary)
+            }
+            jira.add_remote_link(base_issue, data, globalId=globalId, relationship=relationship)
+        except JIRAError:
+            traceback.print_exc()
+            pass
+
+# ===============================
+# SEARCH TICKETS FUNCTION (API v3)
+# ===============================
+def search_tickets(jira):
+    results = []
+    time = datetime.datetime.now()
+
+    release_month = time.strftime("%B")
+    month = time.strftime("%m")
+    release_date = time.strftime("%d")
+    release_year = time.strftime("%Y")
+    release_date_yara = release_date.lstrip('0')
+
+    searches = {
+        "yara": f'summary ~ "Yara Content Release: {release_month} {release_date_yara}, {release_year}" AND summary !~ "eSRC" ORDER BY duedate DESC',
+        "bale_win": f'summary ~ "(windows) OS Correlation Rule Version:{month}/{release_date}/{release_year}" AND project = SCD',
+        "bale_osx": f'summary ~ "(osx) OS Correlation Rule Version:{month}/{release_date}/{release_year}" AND project = SCD',
+        "bale_linux": f'summary ~ "(linux) OS Correlation Rule Version:{month}/{release_date}/{release_year}" AND project = SCD'
+    }
+
+    for search in searches.keys():
+        try:
+            response = jira._session.get(
+                jira._options['server'] + "/rest/api/3/search/jql",
+                params={"jql": str(searches[search]), "maxResults": 1}
+            )
+            if response.status_code == 200:
+                data = response.json()
+                issues = data.get("issues", [])
+                if issues:
+                    results.append(issues[0]["key"])
+            else:
+                print(f"WARNING: Search failed for {search}: {response.text}")
+        except Exception:
+            traceback.print_exc()
+
+    return results
+
+# ===============================
+# HELPER: Convert string to Atlassian Document Format
+# ===============================
+def to_adf(text):
+    return {
+        "type": "doc",
+        "version": 1,
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [{"type": "text", "text": text}]
+            }
+        ]
+    }
+
+# ===============================
+# CREATE OR UPDATE JIRA TICKET
+# ===============================
+def createJticket(scversion, sctype, ticket, assignee, description, watchers, attachments, links, relationship):
+    urllib3.disable_warnings()
+
+    options = {
+        'server': 'https://enterprisetools.atlassian.net',
+        'rest_api_version': '3'
+    }
+
+    JIRA_username = os.getenv('username')
+    JIRA_token = os.getenv('token')
+
+
+    jira = JIRA(
+        options=options,
+        basic_auth=(
+            JIRA_username,
+            JIRA_token
+        )
+    )
+
+    watchers_map = {}
+    if watchers:
+        for email in watchers:
+            try:
+                user = jira.search_users(query=email, maxResults=1)
+                if user:
+                    watchers_map[email] = user[0].accountId
+                else:
+                    print(f"WARNING: Could not find accountId for {email}")
+            except JIRAError as e:
+                print(f"WARNING: Could not resolve {email} to accountId: {e}")
+
+    parameters = {}
+    if ticket:
+        parameters["project"] = {"key": ticket.split("-")[0]}
+    else:
+        parameters["project"] = {"key": "SCD"}
+        now_str = datetime.datetime.now().strftime("%Y-%m-%d")
+        parameters["summary"] = f"SC Release to QA : {now_str}"
+        parameters["components"] = [{"name": "SC Package"}]
+
+    if description:
+        if sctype != "content":
+            parameters["description"] = to_adf(description)
+        else:
+            pkgs = description.split(" ")
+            description_text = "The following SC packages are available at fenetstage for QA testing:\n"
+            for pkg in pkgs:
+                description_text += pkg + "\n"
+            parameters["description"] = to_adf(description_text)
+
+    parameters["issuetype"] = {"name": "Task"}
+    parameters["priority"] = {"name": "Normal"}
+    parameters["customfield_10620"] = {"name": "SecurityContentFix"}
+    parameters["customfield_10374"] = {"name": "SecurityContentFix"}
+    parameters["customfield_10677"] = {"value": "No"}
+    parameters["customfield_10201"] = {"value": "Content"}
+    parameters["customfield_10640"] = [{"value": "Not Applicable"}]
+    parameters["customfield_10192"] = {"id": "-1", "value": "None"}
+    parameters["customfield_10325"] = {"id": "-1", "value": "None"}
+    parameters["customfield_10224"] = {"id": "-1", "value": "None"}
+
+    try:
+        new_issue = jira.create_issue(fields=parameters) if not ticket else jira.issue(ticket)
+
+        if assignee:
+            try:
+                jira.assign_issue(new_issue.id, assignee)
+            except JIRAError as e:
+                print(f"WARNING: Could not assign issue to {assignee}: {e}")
+
+        if watchers_map:
+            for email, accountId in watchers_map.items():
+                try:
+                    jira.add_watcher(new_issue.id, accountId)
+                except JIRAError as e:
+                    print(f"WARNING: Could not add {email} as watcher: {e}")
+
+        existing_attachments = [a.filename for a in new_issue.fields.attachment]
+        if attachments:
+            for attachment in attachments:
+                if os.path.exists(attachment) and os.path.basename(attachment) not in existing_attachments:
+                    with open(attachment, "rb") as f:
+                        jira.add_attachment(new_issue, f, os.path.basename(attachment))
+
+        if sctype == "content":
+            if links:
+                link_issues(jira, str(new_issue.key), links, relationship.lower())
+            searched_issues = search_tickets(jira)
+            if searched_issues:
+                link_issues(jira, str(new_issue.key), searched_issues, 'is blocked by')
+
+        watcher_list = [w.accountId for w in jira.watchers(new_issue).watchers]
+
+        return {"issue": new_issue, "watchers": watcher_list}
+
+    except Exception:
+        traceback.print_exc()
+        print("ERROR: Jira ticket creation failed!")
+        sys.exit(1)
+
+# ===============================
+# MAIN FUNCTION
+# ===============================
+def main(argv):
+    parser = argparse.ArgumentParser(description='Create or update security content Jira ticket.')
+    parser.add_argument("--scversion", required=True)
+    parser.add_argument("--sctype", required=True)
+    parser.add_argument("--ticket")
+    parser.add_argument("--assignee")
+    parser.add_argument("--description")
+    parser.add_argument("--watchers", nargs="+")
+    parser.add_argument("--attachments", nargs="+")
+    parser.add_argument("--links", nargs="+")
+    parser.add_argument("--relationship")
+    parser.add_argument("--email", action="store_true", default=False)
+    args = parser.parse_args()
+
+    createdTicket = createJticket(
+        args.scversion,
+        args.sctype,
+        args.ticket,
+        args.assignee,
+        args.description,
+        args.watchers,
+        args.attachments,
+        args.links,
+        args.relationship
+    )
+
+    if createdTicket:
+        # Print ticket key
+        print(createdTicket["issue"].key)
+
+        # Create HTML message for Jenkins
+        html_message = f"""<html><head></head><body>
+        Tracking ticket for SC release to QA on {datetime.date.today().strftime("%Y-%m-%d")} is 
+        <a href="https://enterprisetools.atlassian.net/browse/{createdTicket['issue']}">{createdTicket['issue']}</a>
+        </body></html>"""
+
+        try:
+            with open('SCDticket.html', 'w') as f:
+                f.write(html_message)
+        except Exception as e:
+            print("Creating SCDticket.html failed:", e)
+
+    print('-------------------------------------------------------------------------')
+
+if __name__ == "__main__":
+    main(sys.argv)
